@@ -1,0 +1,713 @@
+openapi: "3.1.0"
+info:
+  title: CommerceCMS API
+  description: |
+    Headless CMS + Media CDN + Hosted Search API
+    Multi-tenant platform for content management and e-commerce search.
+  version: "1.0.0"
+  contact:
+    name: CommerceCMS Support
+    email: support@commercecms.com
+
+servers:
+  - url: https://{tenant}.cmccms.com/api/v1
+    variables:
+      tenant:
+        default: demo
+        description: Your tenant slug
+  - url: https://api.cmccms.com/v1
+    description: Shared-domain API (requires X-Tenant-ID header)
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT access token. Obtain via POST /api/v1/auth/login.
+        Token expires in 15 minutes. Use refresh token for renewal.
+
+    TenantHeader:
+      type: apiKey
+      in: header
+      name: X-Tenant-ID
+      description: Required when using the shared-domain API.
+
+  headers:
+    X-Request-ID:
+      schema:
+        type: string
+        format: uuid
+      description: Unique request identifier for tracing
+
+  parameters:
+    TenantId:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+      description: Cursor for pagination (from previous response)
+
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        default: 100
+        maximum: 1000
+      description: Maximum items per page
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: "VALIDATION_ERROR"
+            message:
+              type: string
+              example: "Field 'title' is required"
+            details:
+              type: object
+              description: Additional error context
+
+    Pagination:
+      type: object
+      properties:
+        items:
+          type: array
+        total:
+          type: integer
+        next_cursor:
+          type: string
+          nullable: true
+        prev_cursor:
+          type: string
+          nullable: true
+
+    ContentType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          example: blog_post
+        name:
+          type: string
+          example: Blog Post
+        description:
+          type: string
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldDefinition'
+        settings:
+          type: object
+        is_archived:
+          type: boolean
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    FieldDefinition:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: title
+        type:
+          type: string
+          enum: [text, rich_text, number, boolean, date, media, reference, json, slug, color]
+        required:
+          type: boolean
+        localized:
+          type: boolean
+        searchable:
+          type: boolean
+        validations:
+          type: array
+          items:
+            type: object
+        default_value:
+          type: object
+
+    ContentEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type_id:
+          type: string
+          format: uuid
+        locale:
+          type: string
+          default: en
+        slug:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+          enum: [draft, in_review, changes_requested, approved, published, archived, scheduled]
+        fields:
+          type: object
+        search_skip:
+          type: boolean
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    MediaAsset:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        original_name:
+          type: string
+        mime_type:
+          type: string
+        size_bytes:
+          type: integer
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        cdn_url:
+          type: string
+          format: uri
+        alt_text:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        folder:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    SearchResult:
+      type: object
+      properties:
+        hits:
+          type: array
+          items:
+            type: object
+        total:
+          type: integer
+        page:
+          type: integer
+        hits_per_page:
+          type: integer
+        facets:
+          type: object
+          description: Faceted aggregation data
+        query_time_ms:
+          type: integer
+
+paths:
+  # ========== AUTH ==========
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                  refresh_token:
+                    type: string
+                  expires_in:
+                    type: integer
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: Token refreshed
+        '401':
+          description: Invalid or expired refresh token
+
+  # ========== CONTENT TYPES ==========
+  /content-types:
+    get:
+      tags: [Content Types]
+      summary: List content types
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List of content types
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Pagination'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ContentType'
+
+    post:
+      tags: [Content Types]
+      summary: Create a content type
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug, name, schema]
+              properties:
+                slug:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                schema:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/FieldDefinition'
+                settings:
+                  type: object
+      responses:
+        '201':
+          description: Content type created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentType'
+        '400':
+          description: Validation error
+
+  # ========== CONTENT ENTRIES ==========
+  /content-types/{typeId}/entries:
+    get:
+      tags: [Content Entries]
+      summary: List entries for a content type
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: typeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, in_review, approved, published, archived]
+        - name: locale
+          in: query
+          schema:
+            type: string
+            default: en
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: filter
+          in: query
+          style: deepObject
+          schema:
+            type: object
+        - name: sort
+          in: query
+          schema:
+            type: string
+            example: "-created_at"
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List of entries
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Pagination'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ContentEntry'
+
+    post:
+      tags: [Content Entries]
+      summary: Create a content entry
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: typeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fields]
+              properties:
+                locale:
+                  type: string
+                  default: en
+                slug:
+                  type: string
+                title:
+                  type: string
+                fields:
+                  type: object
+                status:
+                  type: string
+                  default: draft
+      responses:
+        '201':
+          description: Entry created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentEntry'
+
+  # ========== SEARCH ==========
+  /search:
+    get:
+      tags: [Search]
+      summary: Full-text search
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Search query
+        - name: index
+          in: query
+          schema:
+            type: string
+          description: Search index name
+        - name: filters
+          in: query
+          style: deepObject
+          schema:
+            type: object
+          description: Filter by field values (e.g. filters[price][gte]=50)
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: hits_per_page
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+
+  /search/autocomplete:
+    get:
+      tags: [Search]
+      summary: Autocomplete search
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+        - name: index
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            maximum: 20
+      responses:
+        '200':
+          description: Autocomplete suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        text:
+                          type: string
+                        score:
+                          type: number
+
+  # ========== MEDIA ==========
+  /media/upload-url:
+    post:
+      tags: [Media]
+      summary: Get presigned upload URL
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, mime_type]
+              properties:
+                filename:
+                  type: string
+                mime_type:
+                  type: string
+                size_bytes:
+                  type: integer
+                folder:
+                  type: string
+                  default: /
+      responses:
+        '200':
+          description: Presigned upload URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  upload_url:
+                    type: string
+                  asset_id:
+                    type: string
+                    format: uuid
+                  expires_at:
+                    type: string
+                    format: date-time
+
+  /media:
+    get:
+      tags: [Media]
+      summary: List media assets
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: folder
+          in: query
+          schema:
+            type: string
+        - name: mime_type
+          in: query
+          schema:
+            type: string
+        - name: tags
+          in: query
+          schema:
+            type: string
+          description: Comma-separated tags
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: List of media assets
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Pagination'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/MediaAsset'
+
+  # ========== WEBHOOKS ==========
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      summary: List webhooks
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of webhooks
+    post:
+      tags: [Webhooks]
+      summary: Create webhook
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, url, events]
+              properties:
+                name:
+                  type: string
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                secret:
+                  type: string
+                headers:
+                  type: object
+                retry_count:
+                  type: integer
+                  default: 3
+                timeout_ms:
+                  type: integer
+                  default: 5000
+      responses:
+        '201':
+          description: Webhook created
+
+  # ========== PREVIEW ==========
+  /preview/links:
+    post:
+      tags: [Preview]
+      summary: Create shareable preview link
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entry_id]
+              properties:
+                entry_id:
+                  type: string
+                  format: uuid
+                password:
+                  type: string
+                expires_in_hours:
+                  type: integer
+                  default: 48
+                max_views:
+                  type: integer
+      responses:
+        '201':
+          description: Preview link created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  token:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time

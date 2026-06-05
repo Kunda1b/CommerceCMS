@@ -1,0 +1,96 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: commercecms
+      POSTGRES_USER: cmsadmin
+      POSTGRES_PASSWORD: cmssecret
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docs/database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cmsadmin -d commercecms"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.8
+    environment:
+      MEILI_MASTER_KEY: cms-master-key-change-in-prod
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "7700:7700"
+    volumes:
+      - meilisearch_data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Core API Gateway + Services
+  content-api:
+    build:
+      context: .
+      dockerfile: packages/content-api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://cmsadmin:cmssecret@postgres:5432/commercecms?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: dev-secret-do-not-use-in-prod
+      MEILISEARCH_URL: http://meilisearch:7700
+      MEILISEARCH_API_KEY: cms-master-key-change-in-prod
+      R2_PUBLIC_URL: http://localhost:4000/cdn
+      PORT: "4000"
+      NODE_ENV: development
+      LOG_LEVEL: debug
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+    volumes:
+      - ./packages/content-api/src:/app/packages/content-api/src
+      - ./packages/shared/src:/app/packages/shared/src
+      - ./packages/db/src:/app/packages/db/src
+
+  admin-panel:
+    build:
+      context: .
+      dockerfile: packages/admin-panel/Dockerfile
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      NEXT_PUBLIC_CDN_URL: http://localhost:4000/cdn
+      DATABASE_URL: postgresql://cmsadmin:cmssecret@postgres:5432/commercecms?sslmode=disable
+      JWT_SECRET: dev-secret-do-not-use-in-prod
+    ports:
+      - "3000:3000"
+    depends_on:
+      - content-api
+    volumes:
+      - ./packages/admin-panel/src:/app/packages/admin-panel/src
+
+volumes:
+  postgres_data:
+  redis_data:
+  meilisearch_data:

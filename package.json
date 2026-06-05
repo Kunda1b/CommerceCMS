@@ -1,0 +1,32 @@
+{
+  "name": "commercecms",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,admin,search -c blue,green,yellow \"npm run dev -w packages/content-api\" \"npm run dev -w packages/admin-panel\" \"npm run dev -w packages/search-service\"",
+    "build": "npm run build -w packages/shared && npm run build -w packages/db && npm run build -w packages/auth && npm run build -w packages/content-api && npm run build -w packages/media-service && npm run build -w packages/search-service && npm run build -w packages/preview-service && npm run build -w packages/webhook-service && npm run build -w packages/admin-panel",
+    "lint": "eslint packages/*/src --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:migrate": "npm run migrate -w packages/db",
+    "db:seed": "npm run seed -w packages/db",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "clean": "rm -rf packages/*/dist packages/*/node_modules node_modules"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "concurrently": "^8.2.0",
+    "eslint": "^8.57.0",
+    "prettier": "^3.2.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
+  }
+}

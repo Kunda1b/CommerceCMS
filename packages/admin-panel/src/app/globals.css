@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.auth-container {
+  @apply min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100;
+}
+
+.auth-card {
+  @apply bg-white rounded-xl shadow-lg p-8 w-full max-w-md;
+}
+
+.auth-title {
+  @apply text-2xl font-bold text-center mb-6 text-gray-800;
+}
+
+.input-field {
+  @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent;
+}
+
+.btn-primary {
+  @apply w-full py-2 px-4 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50;
+}
+
+.btn-secondary {
+  @apply py-2 px-4 bg-white text-gray-700 border border-gray-300 rounded-lg font-medium hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500;
+}
+
+.sidebar {
+  @apply w-64 bg-white border-r border-gray-200 h-screen fixed left-0 top-0 flex flex-col;
+}
+
+.main-content {
+  @apply ml-64 p-8;
+}
+
+.card {
+  @apply bg-white rounded-lg border border-gray-200 p-6;
+}
+
+.card-header {
+  @apply text-lg font-semibold text-gray-800 mb-4;
+}
+
+.badge {
+  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+}
+
+.badge-draft {
+  @apply badge bg-yellow-100 text-yellow-800;
+}
+
+.badge-published {
+  @apply badge bg-green-100 text-green-800;
+}
+
+.badge-draft {
+  @apply badge bg-gray-100 text-gray-800;
+}
